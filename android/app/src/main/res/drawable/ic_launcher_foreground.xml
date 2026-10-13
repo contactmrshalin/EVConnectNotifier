@@ -1,0 +1,3 @@
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_ev_station"
+    android:insetLeft="24%" android:insetTop="24%" android:insetRight="24%" android:insetBottom="24%" />

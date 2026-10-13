@@ -7,3 +7,8 @@ extension/_metadata/
 dist/
 .wibey-tasks/
 .DS_Store
+
+android/.gradle/
+android/.idea/
+android/local.properties
+android/**/build/
