@@ -22,11 +22,13 @@ final class EvConnectClient {
         final String id;
         final String label;
         final boolean available;
+        final long chargingSince;
 
-        Port(String id, String label, boolean available) {
+        Port(String id, String label, boolean available, long chargingSince) {
             this.id = id;
             this.label = label;
             this.available = available;
+            this.chargingSince = chargingSince;
         }
     }
 
@@ -237,11 +239,45 @@ final class EvConnectClient {
                             : available(station.optString("status"));
                     String id = connector == null ? "" : connector.optString("externalId");
                     if (id.isEmpty()) id = stationId + ":" + (connector == null ? index : connector.optString("connectorId", String.valueOf(index)));
-                    ports.add(new Port(id, prefix + suffix + " - " + name, available));
+                    String status = serviceStatus.isEmpty() ? connectorStatus : serviceStatus;
+                    long since = isCharging(status) ? reportedAt(connector, station) : 0;
+                    ports.add(new Port(id, prefix + suffix + " - " + name, available, since));
                 }
             }
         }
         return ports;
+    }
+
+    private static boolean isCharging(String status) {
+        switch (status.trim().toUpperCase(Locale.US).replace(' ', '_')) {
+            case "CHARGING": case "IN_USE": case "INUSE": case "OCCUPIED": return true;
+            default: return false;
+        }
+    }
+
+    // serviceStatusReportedAt may be epoch seconds, epoch milliseconds, or ISO-8601.
+    private static long reportedAt(JSONObject... nodes) {
+        for (JSONObject node : nodes) {
+            if (node == null || !node.has("serviceStatusReportedAt")) continue;
+            Object value = node.opt("serviceStatusReportedAt");
+            if (value instanceof Number) {
+                long number = ((Number) value).longValue();
+                if (number > 0) return number < 100000000000L ? number * 1000L : number;
+            } else if (value instanceof String) {
+                String text = ((String) value).trim();
+                try {
+                    long number = Long.parseLong(text);
+                    if (number > 0) return number < 100000000000L ? number * 1000L : number;
+                } catch (NumberFormatException ignored) { }
+                try {
+                    return java.time.Instant.parse(text).toEpochMilli();
+                } catch (Exception ignored) { }
+                try {
+                    return java.time.OffsetDateTime.parse(text).toInstant().toEpochMilli();
+                } catch (Exception ignored) { }
+            }
+        }
+        return 0;
     }
 
     private static boolean available(String status) {

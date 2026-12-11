@@ -17,7 +17,8 @@ final class ChargerSnapshot {
     static void save(Context context, List<EvConnectClient.Port> ports) throws Exception {
         JSONArray data = new JSONArray();
         for (EvConnectClient.Port port : ports) {
-            data.put(new JSONObject().put("id", port.id).put("label", port.label).put("available", port.available));
+            data.put(new JSONObject().put("id", port.id).put("label", port.label).put("available", port.available)
+                    .put("chargingSince", port.chargingSince));
         }
         if (!SecureStore.preferences(context).edit().putString("chargers", data.toString())
                 .putLong("chargersUpdated", System.currentTimeMillis()).remove("availabilityError").commit()) {
@@ -32,14 +33,21 @@ final class ChargerSnapshot {
             JSONArray data = new JSONArray(SecureStore.preferences(context).getString("chargers", "[]"));
             for (int index = 0; index < data.length(); index++) {
                 JSONObject port = data.getJSONObject(index);
-                ports.add(new EvConnectClient.Port(port.getString("id"), port.getString("label"), port.getBoolean("available")));
+                ports.add(new EvConnectClient.Port(port.getString("id"), port.getString("label"), port.getBoolean("available"), port.optLong("chargingSince", 0)));
             }
         } catch (Exception error) {
             ports.clear();
         }
         ports.sort(Comparator.comparing((EvConnectClient.Port port) -> !port.available)
+                .thenComparing(port -> port.chargingSince == 0 ? Long.MAX_VALUE : port.chargingSince)
                 .thenComparing(port -> port.label, String.CASE_INSENSITIVE_ORDER));
         return ports;
+    }
+
+    static String duration(long since) {
+        long minutes = Math.max(0, (System.currentTimeMillis() - since) / 60000L);
+        String elapsed = minutes >= 60 ? (minutes / 60) + "h " + (minutes % 60) + "m" : minutes + "m";
+        return elapsed + " (since " + DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date(since)) + ")";
     }
 
     static String updated(Context context) {

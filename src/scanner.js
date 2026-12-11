@@ -15,6 +15,30 @@ const ID_KEYS = ['externalId', 'portId', 'connectorId', 'evseId', 'stationPortId
 const STATUS_KEYS = ['serviceStatus', 'connectorStatus', 'portStatus', 'status', 'chargingStatus', 'state'];
 const NAME_KEYS = ['locationName', 'name', 'displayName', 'label', 'qrCode', 'connectorName', 'address'];
 
+const CHARGING = new Set(['CHARGING', 'IN_USE', 'INUSE', 'OCCUPIED']);
+
+// Accepts epoch seconds, epoch milliseconds, or an ISO-8601 string.
+function toMillis(value) {
+  if (typeof value === 'string' && /^\d+$/.test(value.trim())) value = Number(value);
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+    return value < 1e11 ? value * 1000 : value;
+  }
+  if (typeof value === 'string') {
+    const parsed = Date.parse(value);
+    return Number.isNaN(parsed) ? null : parsed;
+  }
+  return null;
+}
+
+function chargingSince(status, ...nodes) {
+  if (!CHARGING.has(status)) return null;
+  for (const node of nodes) {
+    const millis = toMillis(node?.serviceStatusReportedAt);
+    if (millis) return millis;
+  }
+  return null;
+}
+
 const up = (value) =>
   typeof value === 'string' ? value.toUpperCase().replace(/\s+/g, '_') : null;
 
@@ -57,6 +81,7 @@ function parseLocations(root) {
           location: locationName,
           status: serviceStatus || connectorStatus || portStatus || 'UNKNOWN',
           powerLevel: port?.powerLevel ?? null,
+          chargingSince: chargingSince(serviceStatus || connectorStatus || portStatus, connector, port),
           available: checks.length
             ? checks.every((status) => AVAILABLE.has(status))
             : AVAILABLE.has(portStatus),
@@ -97,6 +122,7 @@ function walk(node, path, context, found) {
       location: nextContext[0] ?? '',
       status,
       powerLevel: null,
+      chargingSince: chargingSince(status, node),
       available: AVAILABLE.has(status),
     });
   }

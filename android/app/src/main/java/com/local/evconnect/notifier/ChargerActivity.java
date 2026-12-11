@@ -94,7 +94,8 @@ public final class ChargerActivity extends Activity {
                 row.setTag(views);
             }
             views.name.setText(port.label);
-            views.availability.setText(port.available ? "Available" : "Unavailable");
+            views.availability.setText(port.available ? "Available"
+                    : port.chargingSince > 0 ? "Charging for " + ChargerSnapshot.duration(port.chargingSince) : "Unavailable");
             views.availability.setTextColor(port.available ? GREEN : AppUi.MUTED);
             views.charging.setImageTintList(ColorStateList.valueOf(port.available ? GREEN : AppUi.MUTED));
             views.charging.setBackground(AppUi.surface(ChargerActivity.this,
@@ -216,11 +217,11 @@ public final class ChargerActivity extends Activity {
         filters = new RadioGroup(this);
         filters.setOrientation(LinearLayout.HORIZONTAL);
         filters.setPadding(0, dp(10), 0, dp(12));
-        for (int index = 0; index < 3; index++) {
+        for (int index = 0; index < 4; index++) {
             RadioButton filter = new RadioButton(this);
             filter.setId(index + 100);
             filter.setButtonDrawable((android.graphics.drawable.Drawable) null);
-            filter.setText(new String[]{"All", "Available", "Unavailable"}[index]);
+            filter.setText(new String[]{"All", "Available", "Unavailable", "Charging"}[index]);
             filter.setTextSize(12);
             filter.setGravity(Gravity.CENTER);
             filter.setPadding(dp(4), dp(12), dp(4), dp(12));
@@ -294,7 +295,8 @@ public final class ChargerActivity extends Activity {
         int available = 0;
         for (EvConnectClient.Port port : all) {
             if (port.available) available++;
-            boolean matches = selectedFilter == 0 || (selectedFilter == 1 ? port.available : !port.available);
+            boolean matches = selectedFilter == 0 || (selectedFilter == 1 ? port.available
+                    : selectedFilter == 2 ? !port.available : port.chargingSince > 0);
             if (matches && port.label.toLowerCase(Locale.ROOT).contains(query)) ports.add(port);
         }
         boolean hasData = SecureStore.preferences(this).getLong("chargersUpdated", 0) > 0;

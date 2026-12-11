@@ -1,6 +1,30 @@
 // Mirrors src/scanner.js; kept as an ES module because the extension has no bundler.
 const AVAILABLE = new Set(['AVAILABLE', 'READY', 'IDLE', 'OPERATIVE']);
 
+const CHARGING = new Set(['CHARGING', 'IN_USE', 'INUSE', 'OCCUPIED']);
+
+// Accepts epoch seconds, epoch milliseconds, or an ISO-8601 string.
+function toMillis(value) {
+  if (typeof value === 'string' && /^\d+$/.test(value.trim())) value = Number(value);
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+    return value < 1e11 ? value * 1000 : value;
+  }
+  if (typeof value === 'string') {
+    const parsed = Date.parse(value);
+    return Number.isNaN(parsed) ? null : parsed;
+  }
+  return null;
+}
+
+function chargingSince(status, ...nodes) {
+  if (!CHARGING.has(status)) return null;
+  for (const node of nodes) {
+    const millis = toMillis(node?.serviceStatusReportedAt);
+    if (millis) return millis;
+  }
+  return null;
+}
+
 const up = (value) => (typeof value === 'string' ? value.toUpperCase().replace(/\s+/g, '_') : null);
 
 function locationsArray(root) {
@@ -39,6 +63,7 @@ export function scan(root) {
           location: locationName,
           status: serviceStatus || connectorStatus || portStatus || 'UNKNOWN',
           powerLevel: port?.powerLevel ?? null,
+          chargingSince: chargingSince(serviceStatus || connectorStatus || portStatus, connector, port),
           available: checks.length
             ? checks.every((status) => AVAILABLE.has(status))
             : AVAILABLE.has(portStatus),

@@ -122,7 +122,14 @@ async function keepAlive() {
   updateTray();
 }
 
+let clockTimer = null;
+
 function schedule() {
+  if (!clockTimer) {
+    clockTimer = setInterval(() => {
+      if (state.ports.some((p) => p.chargingSince)) updateTray();
+    }, 60 * 1000);
+  }
   if (pollTimer) clearInterval(pollTimer);
   if (keepAliveTimer) clearInterval(keepAliveTimer);
   const minutes = store.load().pollingMinutes;
@@ -144,6 +151,12 @@ function resetBaseline() {
   state.availableIds = new Set();
 }
 
+function formatDuration(ms) {
+  const minutes = Math.max(0, Math.floor(ms / 60000));
+  const hours = Math.floor(minutes / 60);
+  return hours > 0 ? `${hours}h ${minutes % 60}m` : `${minutes}m`;
+}
+
 function updateTray() {
   if (!tray) return;
   const settings = store.load();
@@ -159,6 +172,20 @@ function updateTray() {
     for (const port of state.ports.filter((p) => p.available).slice(0, 12)) {
       items.push({ label: `• ${port.label}`.slice(0, 90), enabled: false });
     }
+  }
+  const charging = state.error ? [] : state.ports
+    .filter((p) => p.chargingSince)
+    .sort((a, b) => a.chargingSince - b.chargingSince);
+  if (charging.length > 0) {
+    items.push({ type: 'separator' }, { label: 'Charging now (longest first)', enabled: false });
+    for (const port of charging.slice(0, 12)) {
+      items.push({
+        label: `⚡ ${formatDuration(Date.now() - port.chargingSince)} (since ${new Date(port.chargingSince)
+          .toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}) — ${port.label}`.slice(0, 100),
+        enabled: false,
+      });
+    }
+    items.push({ type: 'separator' });
   }
   if (state.updatedAt) {
     items.push({ label: `Updated ${state.updatedAt.toLocaleTimeString()}`, enabled: false });
