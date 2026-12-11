@@ -169,22 +169,33 @@ function updateTray() {
     items.push({ label: 'Polling paused — session kept alive', enabled: false });
   } else {
     items.push({ label: `${availableCount} of ${state.ports.length} connectors available`, enabled: false });
-    for (const port of state.ports.filter((p) => p.available).slice(0, 12)) {
-      items.push({ label: `• ${port.label}`.slice(0, 90), enabled: false });
-    }
   }
-  const charging = state.error ? [] : state.ports
-    .filter((p) => p.chargingSince)
-    .sort((a, b) => a.chargingSince - b.chargingSince);
-  if (charging.length > 0) {
-    items.push({ type: 'separator' }, { label: 'Charging now (longest first)', enabled: false });
-    for (const port of charging.slice(0, 12)) {
-      items.push({
-        label: `⚡ ${formatDuration(Date.now() - port.chargingSince)} (since ${new Date(port.chargingSince)
-          .toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}) — ${port.label}`.slice(0, 100),
-        enabled: false,
-      });
-    }
+
+  if (!state.error && state.ports.length > 0) {
+    const section = (title, ports, describe) => {
+      if (ports.length === 0) return;
+      items.push({ type: 'separator' }, { label: `${title} (${ports.length})`, enabled: false });
+      for (const port of ports) items.push({ label: describe(port).slice(0, 110), enabled: false });
+    };
+    const CHARGING_STATUSES = new Set(['CHARGING', 'IN_USE', 'INUSE', 'OCCUPIED']);
+    const isCharging = (p) => !p.available && (p.chargingSince || CHARGING_STATUSES.has(p.status));
+    const since = (p) => p.chargingSince
+      ? `${formatDuration(Date.now() - p.chargingSince)} (since ${new Date(p.chargingSince)
+        .toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })})`
+      : 'time unknown';
+
+    section('Available', state.ports.filter((p) => p.available), (p) => `• ${p.label}`);
+    section(
+      'Charging (longest first)',
+      state.ports.filter(isCharging)
+        .sort((a, b) => (a.chargingSince || Infinity) - (b.chargingSince || Infinity)),
+      (p) => `⚡ ${since(p)} — ${p.label}`,
+    );
+    section(
+      'Unavailable',
+      state.ports.filter((p) => !p.available && !isCharging(p)),
+      (p) => `✕ ${p.status.replace(/_/g, ' ').toLowerCase()} — ${p.label}`,
+    );
     items.push({ type: 'separator' });
   }
   if (state.updatedAt) {
